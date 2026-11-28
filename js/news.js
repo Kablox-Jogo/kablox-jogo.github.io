@@ -4,6 +4,21 @@
 (function (root) {
   'use strict';
   var LIST = [
+    { v: '1.32.0', date: '2026-11-27',
+      pt: ['📱 Cada tela se ajusta ao tamanho do seu celular: fim de partida e tela inicial cabem sem rolar, no iPhone e no Android',
+        '💥 Limpou o tabuleiro inteiro? AMAZING! — e os blocos sempre mudam na hora',
+        '🧩 De vez em quando chegam as peças certas para limpar o tabuleiro inteiro (mais no começo da partida)',
+        '🔄 Trocas de bloco e de visual acontecem junto com a quebra das linhas, nunca do nada',
+        '⚡ Animações mais leves: menos travadas nas transformações',
+        '👑 O selo do recorde enche conforme você chega perto e vira NOVO quando você passa',
+        '✨ Vários acertos: letras do "Vitória!" inteiras, botões maiores para o dedo, Ajuda com o tutorial primeiro'],
+      en: ['📱 Every screen fits your phone: game over and home fit without scrolling, on iPhone and Android',
+        '💥 Cleared the whole board? AMAZING! — and the blocks always change right away',
+        '🧩 Now and then you get just the right pieces to clear the whole board (more often early in a game)',
+        '🔄 Block and look changes happen together with line breaks, never out of nowhere',
+        '⚡ Lighter animations: fewer stutters during transformations',
+        '👑 The record badge fills up as you get close and turns NEW when you beat it',
+        '✨ Many fixes: full "Victory!" letters, bigger buttons for your finger, Help opens with the tutorial'] },
     { v: '1.31.0', date: '2026-11-17',
       pt: ['⚔️ Ranqueada: duelos contra robôs, 10 divisões do Ferro à Lenda',
         '🤝 Amigos: jogue com um amigo no mesmo celular ou online, cada um no seu',

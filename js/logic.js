@@ -58,7 +58,10 @@
       // Não vale no modo Evento (ele tem a própria dificuldade, medida em tools/event_sim.js). Medido em tools/balance_sim.js (300 partidas): robô casual — partidas curtas
       // 21%→15%, chega a 10 mil em 23%→27%; robô bom — mediana 13,8 mil→21,8 mil pontos, 100 mil em 0%→11%.
       // Também no Clássico (não no Evento): a peça salvadora vem mais (`rescueChance` 0,45→0,6) e mais cedo (`rescueFrom` 0,35→0,28).
-      opening: { until: 4000, diffCut: 0.7, assistFloor: 0.3, rescueFrom: 0.28, rescueChance: 0.6 }
+      opening: { until: 4000, diffCut: 0.7, assistFloor: 0.3, rescueFrom: 0.28, rescueChance: 0.6 },
+      // 27/11 (dono: "facilitar às vezes limpar o quadro inteiro, principalmente no começo"): com poucos blocos no tabuleiro,
+      // às vezes uma das 3 peças é uma que LIMPA TUDO de uma vez (achar onde ela vai continua com o jogador). Só Clássico e Zen.
+      perfect: { maxBlocks: 20, early: 0.85, late: 0.3, fadeUntil: 8000 } // medido: chance de limpar tudo em ~9 de 10 partidas do robô bom; pontos quase iguais
     },
     // v1.21 — blocos especiais (pedido do dono): a partir do nível 3, às vezes 1 bloco de uma peça nova vem especial.
     // Estrela: ao ser limpa dá pontos extras. Bomba: ao ser limpa explode os vizinhos 3×3 (blocos contam pontos).
@@ -223,6 +226,45 @@
     return opts[opts.length - 1].i;
   }
 
+  /** 27/11 (dono: facilitar limpar o tabuleiro inteiro): se todos os blocos estão em até 2 linhas (ou 2 colunas),
+   *  procura 1 a 3 peças da biblioteca que preenchem EXATAMENTE os buracos dessas linhas. Colocadas certo, limpam tudo.
+   *  Devolve os índices das peças (sorteando entre as soluções) ou null. */
+  function perfectSet(board, rng, score) {
+    var rows = [], cols = [];
+    for (var i = 0; i < SIZE * SIZE; i++) if (board[i] !== -1) { var r0 = Math.floor(i / SIZE), c0 = i % SIZE; if (rows.indexOf(r0) < 0) rows.push(r0); if (cols.indexOf(c0) < 0) cols.push(c0); }
+    if (!rows.length) return null;
+    var tries = [];
+    if (rows.length <= 2) tries.push(rows.map(function (r) { var o = []; for (var c = 0; c < SIZE; c++) o.push(r * SIZE + c); return o; }));
+    if (cols.length <= 2) tries.push(cols.map(function (c) { var o = []; for (var r = 0; r < SIZE; r++) o.push(r * SIZE + c); return o; }));
+    var sols = [];
+    tries.forEach(function (lines) {
+      var gap = {}, ng = 0;
+      lines.forEach(function (ln) { ln.forEach(function (k) { if (board[k] === -1 && !gap[k]) { gap[k] = 1; ng++; } }); });
+      if (!ng || ng > 15) return;
+      var cand = []; // peças que cabem inteiras dentro dos buracos
+      SHAPES.forEach(function (sh, si) {
+        if (sh.minScore && (score || 0) < sh.minScore) return;
+        for (var r = 0; r <= SIZE - sh.h; r++) for (var c = 0; c <= SIZE - sh.w; c++) {
+          var cells = sh.cells.map(function (rc) { return (r + rc[0]) * SIZE + c + rc[1]; });
+          if (cells.every(function (k) { return gap[k]; })) cand.push({ si: si, cells: cells });
+        }
+      });
+      (function cover(left, used, from) { // cobertura exata dos buracos com até 3 peças
+        if (sols.length > 40) return;
+        var first = -1; for (var k in left) { first = +k; break; }
+        if (first < 0) { sols.push(used.map(function (u) { return u.si; })); return; }
+        if (used.length >= 3) return;
+        cand.forEach(function (cd) {
+          if (cd.cells.indexOf(first) < 0 || !cd.cells.every(function (k) { return left[k]; })) return;
+          var nl = Object.assign({}, left); cd.cells.forEach(function (k) { delete nl[k]; });
+          cover(nl, used.concat(cd), 0);
+        });
+      })(gap, [], 0);
+    });
+    if (!sols.length) return null;
+    return sols[Math.floor(rng() * sols.length)];
+  }
+
   /**
    * Lê a situação da partida e devolve { difficulty, assist } entre 0 e 1.
    * ctx: { score, movesSinceClear, recent: [linhas limpas nas últimas jogadas] }
@@ -309,6 +351,19 @@
         !canClearNow(board, set.map(function (p) { return SHAPES[p.s]; }))) {
       var rs = rescueShape(board, rng, ctx.score);
       if (rs >= 0) set[Math.floor(rng() * 3)] = { s: rs, c: 0 };
+    }
+    var PF = g.perfect, nb = 0;
+    if (PF && set && (ctx.mode === 'classic' || ctx.mode === 'zen') && !ctx.event && !HARD[ctx.hard]) {
+      for (var bi = 0; bi < board.length; bi++) if (board[bi] !== -1) nb++;
+      var pch = PF.late + (PF.early - PF.late) * (1 - clamp01((ctx.score || 0) / PF.fadeUntil));
+      if (nb > 0 && nb <= PF.maxBlocks && rng() < pch) {
+        var plan = perfectSet(board, rng, ctx.score);
+        if (plan) { // as peças que completam as linhas restantes; o resto do trio continua sorteado normalmente
+          var keep = set.slice(), slotsK = [0, 1, 2].sort(function () { return rng() - 0.5; });
+          plan.forEach(function (si, k) { set[slotsK[k]] = { s: si, c: 0 }; });
+          if (g.requireWholeSet && !wholeSetFits(board, set.map(function (p) { return SHAPES[p.s]; }))) set = keep; // justiça: o trio continua cabendo
+        }
+      }
     }
     if (!set) { // sempre existe espaço para 1 bloco (linhas cheias são limpas)
       var calm = { difficulty: 0, assist: 1 };
@@ -403,7 +458,7 @@
   function ctxOf(state) {
     // o equilíbrio usa a escala antiga (state.base); partidas salvas antigas não têm base → usam a pontuação
     return { score: typeof state.base === 'number' && isFinite(state.base) ? state.base : state.score, movesSinceClear: state.movesSinceClear, level: levelFor(state.lines || 0),
-      recent: Array.isArray(state.recent) ? state.recent.filter(function (v) { return typeof v === 'number' && isFinite(v); }) : [], easy: !!state.easy, zen: state.mode === 'zen', event: state.mode === 'event', hard: state.hard === 1 || state.hard === 2 ? state.hard : 0 };
+      recent: Array.isArray(state.recent) ? state.recent.filter(function (v) { return typeof v === 'number' && isFinite(v); }) : [], easy: !!state.easy, zen: state.mode === 'zen', event: state.mode === 'event', hard: state.hard === 1 || state.hard === 2 ? state.hard : 0, mode: state.mode };
   }
 
   /** v1.17 — Reviver (Clássico, 1× por partida, grátis): troca as peças da bandeja por 3 que cabem no tabuleiro atual.
@@ -600,7 +655,7 @@
     seededRng: seededRng, makeQueue: makeQueue, zenRelief: zenRelief,
     createBoard: createBoard, canPlace: canPlace, canFitAnywhere: canFitAnywhere,
     findFullLines: findFullLines, previewLines: previewLines, generatePieces: generatePieces, ctxOf: ctxOf, director: director, mobility: mobility,
-    newGame: newGame, place: place, rescueShape: rescueShape, levelFor: levelFor, multFor: multFor, hasAnyMove: hasAnyMove, pieceFits: pieceFits, isValidState: isValidState, revive: revive
+    newGame: newGame, place: place, rescueShape: rescueShape, perfectSet: perfectSet, levelFor: levelFor, multFor: multFor, hasAnyMove: hasAnyMove, pieceFits: pieceFits, isValidState: isValidState, revive: revive
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MZLogic = api;

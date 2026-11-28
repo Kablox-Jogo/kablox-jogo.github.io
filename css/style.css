@@ -1712,3 +1712,124 @@ body.anim-full .kbq.kbq-sleep .kbq-zzz { animation: kbqZzz 2.4s ease-in-out infi
 .duel-skin-b.locked canvas { filter: grayscale(1) brightness(.45); }
 .duel-skin-lock { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; line-height: 1; }
 .duel-skin-hint { margin: 8px 0 0; font-size: 12.5px; opacity: .75; }
+
+/* ---- impeccable (27/11): polimento — fim de partida, tela inicial em celular baixo, avisos ---- */
+/* botão de continuar: palavra curta grande + detalhe pequeno embaixo (antes quebrava em 3 linhas) */
+.btn.revive { flex-direction: column; gap: 2px; line-height: 1.05; padding-top: 10px; padding-bottom: 10px; }
+.btn .btn-sub { display: block; font: 700 13px/1.2 var(--font); letter-spacing: 0; opacity: .85; text-transform: none; }
+/* tela inicial cabe sem rolar também em 360×640 (o menu de baixo ficava 8 px para fora) */
+@media (max-height: 680px) {
+  .emblem { width: min(36vw, 132px); margin-bottom: -12px; }
+  .wordmark { font-size: clamp(48px, 15vw, 62px); }
+  .home-grid { margin-top: 6px; }
+}
+/* "Versão nova!" na tela inicial: fica no alto, sobre o logo, e não cobre mais o menu de baixo */
+body.on-home #news-bar { bottom: auto; top: calc(env(safe-area-inset-top) + 62px); }
+/* abas das Configurações: a última aparece cortada de propósito com um degradê, para mostrar que dá para arrastar */
+.set-jump { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+/* títulos de menu longos ("Estatísticas e conquistas") cabem numa linha no celular */
+.menu-head h2 { font-size: clamp(20px, 6.1vw, 32px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* rótulo do volume não quebra em 3 linhas */
+.vol > span { width: 42%; max-width: 160px; }
+/* Ajuda: versões anteriores recolhidas */
+.news-older { margin-top: 8px; }
+.news-older > summary { cursor: pointer; font-weight: 800; color: var(--soft, #b8c0d8); min-height: 40px; display: flex; align-items: center; }
+/* auditoria (27/11): alvos de toque com pelo menos 40–44 px de altura */
+.screen summary, .card summary { min-height: 44px; display: flex; align-items: center; }
+.set-jump .sj { min-height: 40px; }
+details.duel-how > summary { min-height: 44px; }
+/* impeccable (27/11, chave "recorde"): perseguição ao recorde dentro do próprio selo */
+#best-mini.chase { position: relative; overflow: visible;
+  background: linear-gradient(90deg, rgba(255,194,30,.34) calc(var(--rec, 0) * 100%), transparent calc(var(--rec, 0) * 100%)), linear-gradient(180deg, var(--navy-3), var(--navy-2)); }
+body.anim-full #best-mini.chase { transition: background-size .4s; }
+#best-mini.beaten { background: linear-gradient(180deg, #ffe27a, var(--gold, #ffc21e)); }
+#best-mini.beaten #best, #best-mini.beaten svg { color: #1a1d33; }
+#best-mini.beaten::after { content: attr(data-new); position: absolute; top: -10px; right: -12px; padding: 1px 6px; border-radius: 7px; background: #EF4565; color: #fff;
+  border: 2px solid var(--ol, #0b0d1a); font: 800 10px/1.4 var(--font); letter-spacing: .04em; }
+body.anim-full #best-mini.beaten::after { animation: recPop .5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes recPop { from { transform: scale(0) rotate(-20deg); } }
+@media (prefers-reduced-motion: reduce) { body.anim-full #best-mini.beaten::after { animation: none; } }
+/* 27/11 (dono: "FPS caindo, umas travadas"): menos trabalho de pintura contínua
+   - o balanço parado do Kabloquinho passa para o elemento de fora (a placa de vídeo move sozinha; antes o desenho era refeito a cada quadro)
+   - enquanto o tabuleiro anima (quebra, transformação), luzes do fundo e o mascote parado pausam */
+body.anim-full .kbq.kbq-idle .kbq-body { animation: none; }
+body.anim-full .kbq.kbq-idle { animation: kbqIdleW 2.8s ease-in-out infinite; will-change: translate; }
+@keyframes kbqIdleW { 50% { translate: 0 -1.5px; } }
+body.board-busy #amb-layer .amb, body.board-busy .kbq.kbq-idle, body.board-busy .kbq.kbq-idle .kbq-e-idle { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { body.anim-full .kbq.kbq-idle { animation: none; } }
+/* 27/11 (dono): pingos do "i" e o "!" de "Vitória!" saíam cortados — a cor em degradê só pinta dentro da caixa de cada letra.
+   Folga em volta de cada letra (sem mudar o espaçamento: margem negativa do mesmo tamanho). */
+.hype .hl { padding: .16em .1em .12em; margin: -.16em -.1em -.12em; }
+/* 27/11 (dono: "não tá se encaixando 100% nas telas… tem que ficar rolando", principalmente no iPhone):
+   cartão de fim de partida compacto — nada foi tirado, só reorganizado */
+#over-card { gap: 8px; padding-top: 18px; padding-bottom: 16px; }
+#over-card .final-score + p.muted { font-size: 14px; line-height: 1.3; }
+.over-prog { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 8px; align-items: stretch; }
+.over-prog .medal-row { margin: 0; padding: 6px 4px; border-radius: 14px; background: rgba(127,127,127,.12); justify-content: center; gap: 0; text-align: center; }
+.over-prog .medal-row .medal-ic { font-size: 28px; }
+.over-prog .medal-row strong { font-size: 14px; line-height: 1.2; }
+.over-prog .medal-row small { font-size: 11.5px; line-height: 1.25; }
+.over-prog .xp-box { margin: 0; padding: 8px 10px; gap: 4px; align-content: center; }
+.over-prog .xp-box .xp-top { flex-wrap: wrap; row-gap: 0; }
+.over-prog .xp-box .xp-gain { font-size: 16px; }
+.over-prog .xp-box small { font-size: 11.5px; }
+#over-card .chest-row { margin: 0; padding: 6px 10px; }
+#over-card .chest-row .chest-ic { font-size: 28px; }
+#over-card .top-actions { margin: 4px 0 2px; }
+#over-card > .stack:not(.top-actions) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+#over-card > .stack:not(.top-actions) > .btn { min-height: 46px; font-size: 15px; padding: 8px 10px; }
+#over-card > .stack:not(.top-actions) > .btn:nth-child(odd):last-child { grid-column: 1 / -1; }
+#over-card .over-more > summary { min-height: 40px; }
+@media (max-height: 700px) {
+  #over-card .over-title, #over-card h2 { font-size: 24px; margin: 0; }
+  #over-card .final-score { font-size: clamp(40px, 13vw, 54px); }
+  #over-card .top-actions .btn.big { min-height: 54px; }
+  #over-card .badge { padding: 3px 12px; font-size: 13px; }
+}
+#over-card > .stack:not(.top-actions) { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+#over-card > .stack:not(.top-actions) > .btn:nth-child(odd):last-child { grid-column: auto; }
+#over-card > .stack:not(.top-actions) > .btn { padding: 8px 6px; white-space: nowrap; }
+/* "Quase!" / "Novo recorde!" viram adesivo no canto do cartão (estilo gibi) em vez de ocupar uma linha */
+#over-card { position: relative; }
+#over-card > .badge { position: absolute; top: 10px; right: 12px; margin: 0; transform: rotate(8deg); z-index: 2; box-shadow: 0 3px 0 var(--ol, #0b0d1a); }
+@media (max-width: 360px) { #over-card > .badge { top: 6px; right: 6px; font-size: 12px; } }
+
+/* 27/11 — encaixe automático (autoFit em js/app.js): o jogo mede o espaço do celular de quem joga e aperta só o necessário */
+#over-card.fit-1 { gap: 6px; padding-top: 14px; padding-bottom: 12px; }
+#over-card.fit-1 h2 { font-size: 22px; margin: 0; }
+#over-card.fit-1 .final-score { font-size: clamp(38px, 12vw, 48px); }
+#over-card.fit-1 .top-actions { gap: 6px; }
+#over-card.fit-1 .top-actions .btn { min-height: 46px; }
+#over-card.fit-1 .top-actions .btn.big { min-height: 52px; font-size: 20px; }
+#over-card.fit-1 .chest-row { padding: 4px 8px; }
+#over-card.fit-2 .medal-row .medal-ic { font-size: 22px; }
+#over-card.fit-2 .xp-box small, #over-card.fit-2 .medal-row small { display: none; }
+#over-card.fit-2 .final-score + p.muted { font-size: 13px; }
+#over-card.fit-2 > .stack:not(.top-actions) > .btn { min-height: 42px; }
+#over-card.fit-3 h2 { font-size: 18px; }
+#over-card.fit-3 .final-score { font-size: 36px; }
+#over-card.fit-3 .btn-sub { display: none; }
+#over-card.fit-3 .over-more > summary { min-height: 36px; }
+#screen-home.fit-1 .emblem { width: min(32vw, 118px); margin-bottom: -14px; }
+#screen-home.fit-1 .home-inner { gap: 4px; }
+#screen-home.fit-2 .emblem { width: min(26vw, 96px); }
+#screen-home.fit-2 .wordmark { font-size: clamp(42px, 13vw, 54px); }
+#over-card.fit-3 .top-actions .btn.big { min-height: 46px; font-size: 18px; }
+#over-card.fit-3 .top-actions .btn { min-height: 42px; }
+#over-card.fit-3 .chest-row { padding: 2px 8px; }
+#over-card.fit-3 .chest-row .chest-ic { font-size: 22px; }
+#over-card.fit-3 { gap: 4px; padding-top: 10px; padding-bottom: 10px; }
+/* 27/11: botões de baixo nunca se sobrepõem (texto encolhe com a largura do celular) */
+#over-card > .stack:not(.top-actions) > .btn { min-width: 0; font-size: clamp(12.5px, 3.7vw, 15px); padding-left: 4px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; }
+/* adesivo "Quase!" desce para o lado da pontuação (o número é estreito e centralizado), longe do título */
+#over-card > .badge { top: 54px; right: 10px; }
+#over-card.fit-1 > .badge, #over-card.fit-2 > .badge { top: 46px; }
+#over-card.fit-3 > .badge { top: 36px; }
+#over-card.fit-2 .over-more > summary, #over-card.fit-3 .over-more > summary { font-size: 13.5px; }
+/* 27/11: título + adesivo na mesma linha (o adesivo não cobre mais o número) */
+#over-card .over-head { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+#over-card .over-head > h2 { margin: 0; }
+#over-card .over-head > .badge, #over-card.fit-1 .over-head > .badge, #over-card.fit-2 .over-head > .badge, #over-card.fit-3 .over-head > .badge { position: static; transform: rotate(6deg); margin: 0; }
+/* botões de baixo: cada um do tamanho do próprio texto, letra que cabe em qualquer largura */
+#over-card > .stack:not(.top-actions) { display: flex; flex-direction: row; gap: 6px; }
+#over-card > .stack:not(.top-actions) > .btn { flex: 1 1 auto; font-size: clamp(12.5px, 3.6vw, 15px) !important; letter-spacing: 0 !important; padding-left: 8px !important; padding-right: 8px !important; text-overflow: clip; }

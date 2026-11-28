@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.31.2';
+  var VERSION = '1.32.0';
   var Logic = window.MZLogic, Themes = window.MZThemes, Sound = window.MZSound, Skins = window.MZSkins, Progress = window.MZProgress, Fx = window.MZFx, Surprise = window.MZSurprise, Season = window.MZSeason, Weekly = window.MZWeekly, Events = window.MZEvents;
   var SIZE = Logic.SIZE, SHAPES = Logic.SHAPES, THEMES = Themes.THEMES;
   /* v1.24 (reclamação dos jogadores: "tabuleiro quase transparente, machuca a vista"): contraste mínimo garantido em
@@ -279,8 +279,23 @@
     placeMascot(); // v1.30
   }
 
+  /* 27/11 (dono: "reconhecer o celular de quem joga e se encaixar"): o jogo não sabe o modelo do celular (o iPhone esconde e o
+     Android quase não diz), mas sabe medir o espaço que sobrou na tela — já sem as barras do navegador, o entalhe e a barrinha
+     de baixo. Aqui ele confere se a tela/janela coube; se não coube, aperta um nível (fit-1, fit-2, fit-3) e confere de novo. */
+  function autoFit(box, max) {
+    if (!box || box.offsetParent === null && !box.getClientRects().length) return;
+    for (var k = 1; k <= max; k++) box.classList.remove('fit-' + k);
+    var over = function () { return box.scrollHeight > box.clientHeight + 1; };
+    for (var lv = 1; lv <= max && over(); lv++) box.classList.add('fit-' + lv);
+  }
+  function fitScreens() {
+    if (screenIs('home')) autoFit($('#screen-home'), 2);
+    var oc = $('#over-card'); if (oc && !$('#ov-over').hidden) autoFit(oc, 3);
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitScreens(); }); // as letras chegam depois e mudam a altura
+  setTimeout(function () { fitScreens(); }, 1200);
   var resizeT = 0;
-  function onResize() { clearTimeout(resizeT); resizeT = setTimeout(layout, 60); }
+  function onResize() { clearTimeout(resizeT); resizeT = setTimeout(function () { layout(); fitScreens(); }, 60); }
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', onResize);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
@@ -325,6 +340,7 @@
       toast(T('Efeitos mais leves'), T('O celular estava engasgando, então deixamos os efeitos mais leves. Dá para mudar em Configurações → Visual.'));
     }
   }
+  var boardBusy = false;
   function frame(t) {
     rafId = 0;
     if (anims.length || drag) watchPerf(t); else perf.last = 0;
@@ -333,6 +349,8 @@
     if (!anims.length && !drag && (live() || onFire() || comboFrameOn() || facesOn() || cagesOn() || legendsOn()) && real - lastLive < 30) { requestRender(); return; }
     lastLive = real;
     anims = anims.filter(function (a) { return t - a.start < a.dur; });
+    var busy = anims.length > 0; // 27/11 (dono: "FPS caindo"): enquanto o tabuleiro anima, os enfeites de fundo e o balanço do mascote pausam
+    if (busy !== boardBusy) { boardBusy = busy; document.body.classList.toggle('board-busy', busy); }
     render(t);
     if (anims.length || glowing() || live() || onFire() || comboFrameOn() || facesOn() || cagesOn() || legendsOn() || (tutTarget && settings.anim !== 'off')) requestRender();
   }
@@ -1734,7 +1752,7 @@
       }
       if (res.boardClear) { // recompensa especial: contorno brilhando, confete e bônus
         // v1.23: limpeza perfeita é a única mensagem grande da jogada (o bônus vai junto, pequeno)
-        if (hypeOn()) sayHype(MZHype.pick(4, { boardClear: true }), [4.2, mid], '+' + fmt(Math.floor(+res.clearPts) || 0), 200, true);
+        if (hypeOn()) sayHype(MZHype.pick(4, { boardClear: true }), [4.2, mid], T('Limpeza perfeita!') + ' +' + fmt(Math.floor(+res.clearPts) || 0), 200, true);
         else popup(T('Limpeza perfeita!') + '<br><small>+' + fmt(Math.floor(+res.clearPts) || 0) + '</small>', [4.2, mid], 'big clear', 0, true, 200);
         if (lvl !== 'off' && !zen) anims.push({ type: 'boardGlow', color: th.accent, start: now + charge, dur: 1300 });
         if (partsOn() && !zen) anims.push(Fx.confetti(pal(th), geo, now + charge, 80, anims));
@@ -1761,7 +1779,9 @@
       var stage = state.score >= state.startBest * 0.9 ? 2 : state.score >= state.startBest * 0.75 ? 1 : 0;
       if (stage > (state.nearShown || 0)) {
         state.nearShown = stage;
-        later(function () { toast('🎯 ' + T('Faltam {n} para o seu recorde!', { n: fmt(state.startBest - state.score) }), T('Continue assim!')); }, res.lineCount ? 900 : 200);
+        // impeccable (27/11): não aparece se essa jogada encerrou a partida (o cartão de fim já mostra "Faltaram só…")
+        var nearSt = state;
+        later(function () { if (state !== nearSt || state.over || !screenIs('game')) return; toast('🎯 ' + T('Faltam {n} para o seu recorde!', { n: fmt(state.startBest - state.score) }), T('Continue assim!')); }, res.lineCount ? 900 : 200);
       }
     }
     if (feverEnded) { announce(T('Fim da Febre.')); later(function () { Sound.comboLost(3); }, 300); }
@@ -1928,33 +1948,80 @@
     if (!state.tlook || typeof state.tlook !== 'object') state.tlook = { since: 99, last: [] };
     if (!Array.isArray(state.tlook.last)) state.tlook.last = [];
     Surprise.tickTheme(state.tlook);
+    // dono (27/11): "às vezes troca do nada" — troca de visual ou de blocos só acontece numa jogada que QUEBRA linhas.
+    // Se uma transformação temporária acabaria numa jogada sem quebra, ela espera a próxima quebra para voltar.
+    if (!res.lineCount) { if (ended) look.left = 1; return; }
     var evCtx = { record: record, recent: state.recent, prevScore: state.score - (res.gained || 0), score: state.score, prevCombo: prevCombo || 0 }; // v1.20: eventos conquistados
-    var dt = settings.surprise ? Surprise.decideTheme(state.tlook, res, Object.assign({ current: THEMES[themeIdx].id }, evCtx),
+    if (res.boardClear) look.since = 99; // 27/11 (dono): limpar o tabuleiro inteiro SEMPRE muda os blocos (sem esperar a pausa entre trocas)
+    var dt = settings.surprise && !res.boardClear ? Surprise.decideTheme(state.tlook, res, Object.assign({ current: THEMES[themeIdx].id }, evCtx),
       THEMES.map(function (t) { return t.id; }), Math.random) : null;
     if (dt) {
       state.tlook.since = 0; state.tlook.last = state.tlook.last.concat(dt.theme).slice(-4);
       state.themeId = dt.theme;
-      var tdelay = settings.anim === 'off' ? 0 : res.boardClear ? 1550 : res.lineCount ? 950 : 300;
+      var tdelay = breakDelay(); // dono (27/11): troca no instante em que os blocos quebram, tudo junto
       later(function () { if (state && state.themeId === dt.theme) applyTheme(Themes.indexOfId(dt.theme), true); if (state && !locked && !state.over) saveGame(); }, tdelay);
       if (ended) scheduleLook(null, res, null);
       return;
     }
     // 2) transformação dos blocos
-    var skinPool = evArt() ? Skins.ids.filter(function (id) { return evArt().keys.indexOf(id) !== -1; }) : Skins.ids; // v1.25 (dono): no modo Halloween só viram estilos que têm versão de Halloween
-    if (Skins.prizeIds && Skins.prizeIds.length) skinPool = skinPool.filter(function (id) { return Skins.prizeIds.indexOf(id) === -1 || Progress.isUnlocked(stats, id); }); // v1.27: prêmio de nível só aparece depois de ganho
+    var skinPool = surprisePool();
     var d = settings.surprise && settings.blocks === 'classic' ? Surprise.decide(look, res, Object.assign({ base: settings.blocks }, evCtx), skinPool, Math.random) : null;
     if (d) {
+      // dono (27/11, "FPS caindo"): usa o estilo sorteado com antecedência, que já foi desenhado aos poucos nos momentos parados
+      var pre = look.next && (d.big ? look.next.b : look.next.n);
+      if (pre && pre !== curSkin() && skinPool.indexOf(pre) !== -1 && (look.last || []).slice(-2).indexOf(pre) === -1) d.skin = pre;
+      look.next = null;
       look.since = 0; look.left = d.left;
       look.last = look.last.concat(d.skin).slice(-4);
       scheduleLook(d.skin, res, d);
     } else if (ended) scheduleLook(null, res, null); // fim de uma transformação temporária: volta ao estilo do jogador
+    prepareNextLook();
+  }
+  function surprisePool() {
+    var pool = evArt() ? Skins.ids.filter(function (id) { return evArt().keys.indexOf(id) !== -1; }) : Skins.ids; // v1.25 (dono): no modo Halloween só viram estilos que têm versão de Halloween
+    if (Skins.prizeIds && Skins.prizeIds.length) pool = pool.filter(function (id) { return Skins.prizeIds.indexOf(id) === -1 || Progress.isUnlocked(stats, id); }); // v1.27: prêmio de nível só aparece depois de ganho
+    return pool;
+  }
+  /* dono (27/11, "FPS caindo, umas travadas"): desenhar um estilo novo de bloco do zero custava ~25 ms por peça no meio da animação.
+     Agora o próximo estilo é sorteado com antecedência e desenhado aos poucos (um bloco por momento parado), para a troca sair lisa. */
+  function prepareNextLook() {
+    if (state && (!state.look || typeof state.look !== 'object')) state.look = { skin: null, left: 0, last: [], since: 99 };
+    if (!state || !settings.surprise || settings.blocks !== 'classic' || state.mode === 'zen' || state.mode === 'tutorial') return;
+    var look = state.look, pool = surprisePool(), cur = curSkin();
+    var ok = function (id) { return id && id !== cur && pool.indexOf(id) !== -1 && (look.last || []).slice(-2).indexOf(id) === -1; };
+    if (!look.next || !ok(look.next.n) || !ok(look.next.b)) {
+      var o = { current: cur, base: settings.blocks, last: look.last };
+      look.next = { n: Surprise.choose(pool, Object.assign({ big: false }, o), Math.random), b: Surprise.choose(pool, Object.assign({ big: true }, o), Math.random) };
+    }
+    warmSkin(look.next.n); warmSkin(look.next.b);
+  }
+  var warmQ = [], warmOn = false, warmCv = null;
+  function warmSkin(skin) {
+    if (!skin || !L.cell) return;
+    var th = boardTheme(), sizes = [Math.max(1, Math.round(L.cell * L.dpr)), Math.max(1, Math.round((L.trayCell || L.cell) * (L.dpr || 1)))];
+    for (var c = 0; c < 7; c++) sizes.forEach(function (px) { warmQ.push([th, c, px, skin]); });
+    if (!warmOn) { warmOn = true; idle(warmStep); }
+  }
+  function idle(f) { if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 400 }); else setTimeout(f, 60); }
+  function warmStep(dl) {
+    // um ou poucos blocos por vez; nunca durante o arraste ou animações pesadas
+    var budget = dl && dl.timeRemaining ? dl.timeRemaining() : 6;
+    if ((drag && !drag.kb) || anims.length > 6) { idle(warmStep); return; }
+    if (!warmCv) { warmCv = document.createElement('canvas'); warmCv.width = warmCv.height = 1; }
+    var wctx = warmCv.getContext('2d'), t0 = performance.now();
+    while (warmQ.length && performance.now() - t0 < Math.max(3, budget - 2)) {
+      var q = warmQ.shift();
+      try { wctx.drawImage(sprite(q[0], q[1], q[2], q[3]), 0, 0, 1, 1); } catch (e) {} // desenhar num canvas de 1 px força o navegador a pintar o bloco de verdade agora
+    }
+    if (warmQ.length) idle(warmStep); else warmOn = false;
   }
   function scheduleLook(skin, res, d) {
     var origin = res.placed && res.placed.length ? centroid(res.placed) : [SIZE / 2 - 0.5, SIZE / 2 - 0.5];
-    // espera a quebra das linhas (e a florada do tabuleiro limpo) terminar, para a surpresa ter seu momento
-    var delay = settings.anim === 'off' ? 0 : res.boardClear ? 1550 : res.lineCount ? 950 : 300;
-    later(function () { applyLook(skin, origin, d); }, delay);
+    // dono (27/11): a transformação acontece no instante em que as linhas quebram (antes esperava ~1 s a quebra terminar)
+    later(function () { applyLook(skin, origin, d); }, breakDelay());
   }
+  /** Momento em que os blocos quebram depois de colocar a peça (o "acender" dura 170 ms com animações completas). */
+  function breakDelay() { return settings.anim === 'full' && state && state.mode !== 'zen' ? 170 : 0; }
   /** v1.20: nome da conquista que causou a mudança. */
   function eventTitle(ev) {
     if (!ev) return T('Transformação!');
@@ -1996,7 +2063,7 @@
     if (skin) {
       Sound.transform(big);
       if (discovered) toast('✦ ' + eventTitle(d && d.event), T('Novo estilo descoberto: {name}', { name: skinName(skin) })); // v1.25.1: só na primeira vez
-      announce(T('Os blocos se transformaram: {name}.', { name: skinName(skin) }));
+      var annT = T('Os blocos se transformaram: {name}.', { name: skinName(skin) }); later(function () { announce(annT); }, 1200); // 27/11: o leitor de tela lê primeiro os pontos da jogada
     }
     if (!locked && !state.over) saveGame();
     requestRender();
@@ -2232,7 +2299,7 @@
       }
       var zenQuiet = state && state.mode === 'zen';
       if (firstLook && !zenQuiet) toast('✦ ' + T('Novo visual: {name}', { name: T(to.name) }), T(to.msg));
-      announce(T('Visual: {name}', { name: T(to.name) }) + '.');
+      var annV = T('Visual: {name}', { name: T(to.name) }) + '.'; later(function () { announce(annV); }, 1200); // 27/11: o leitor de tela lê primeiro os pontos da jogada
       if (!zenQuiet) { Sound.transform(true); haptic('reward'); }
       if (settings.anim !== 'off' && settings.fx === 'full' && !zenQuiet) { // clarão suave na tela inteira + confete nas cores novas
         var fl = $('#theme-flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
@@ -2562,7 +2629,7 @@
     updateHud();
     playClock = Date.now();
     saveGame();
-    requestAnimationFrame(function () { layout(); drawTray(true); enterBoard(); });
+    requestAnimationFrame(function () { layout(); drawTray(true); enterBoard(); setTimeout(prepareNextLook, 1500); }); // 27/11: próximo estilo desenhado já no começo, sem pressa
     if (saved && mode === 'zen' && (state.over || !Logic.hasAnyMove(state))) { state.over = true; locked = true; later(showGameOver, 300); }
   }
 
@@ -2608,6 +2675,11 @@
     $('#best-mini').classList.toggle('text', m === 'zen' || m === 'challenge' || m === 'tutorial' || m === 'event');
     var bestNow = (m === 'classic' || m === 'daily' || m === 'weekly') ? bestFor(m) : 0; // v1.23: recorde discreto; acende quando você chega perto
     $('#best-mini').classList.toggle('near', bestNow > 0 && state.score >= bestNow * 0.8);
+    // impeccable (27/11, chave "recorde"): o selo do recorde enche conforme você chega perto e fica dourado com NOVO ao passar
+    var bm = $('#best-mini'), sb = state.startBest || 0, chase = FLAGS.recorde && sb > 0 && (m === 'classic' || m === 'daily' || m === 'weekly');
+    bm.classList.toggle('chase', !!chase);
+    bm.classList.toggle('beaten', !!chase && state.score > sb);
+    if (chase) { bm.style.setProperty('--rec', Math.min(1, state.score / sb).toFixed(3)); bm.setAttribute('data-new', T('NOVO')); } else bm.style.removeProperty('--rec');
 
     var u = $('#btn-undo'), canUndo = m !== 'tutorial' && m !== 'daily' && m !== 'weekly';
     u.hidden = !canUndo;
@@ -2812,11 +2884,12 @@
       medal: Season.medalFor(score), nextMedal: Season.nextMedal(score), score: score, xp: state.xpRes,
       stats: [[fmt(state.lines), T('linhas')], [comboText(state.maxCombo), T('maior combo')], [isDaily ? state.placed + '/' + Progress.DAILY_PIECES : String(Logic.levelFor(state.lines)), isDaily ? T('peças') : T('fase')]],
       buttons: [
-        canRevive() ? { label: T('Continuar: 3 peças novas (grátis, 1×)'), cls: 'primary big revive', fn: revive } : null,
+        canRevive() ? { label: T('Continuar'), sub: T('3 peças novas · grátis, 1×'), aria: T('Continuar: 3 peças novas (grátis, 1×)'), cls: 'primary big revive', fn: revive } : null,
         { label: T('Jogar novamente'), cls: canRevive() ? '' : 'primary big', fn: function () { startGame(m); } },
-        canUndoNow() ? { label: zenOn() ? T('Desfazer') : T('Desfazer última jogada ({n})', { n: state.undoLeft }), fn: undo } : null,
-        { label: T('Compartilhar resultado'), fn: function () { shareResult(); } },
-        { label: T('Tela inicial'), cls: 'ghost-dark', fn: goHome }
+        // 27/11 (dono: cartão de fim cabendo na tela): nomes curtos, os 3 numa linha; o nome completo fica para o leitor de tela
+        canUndoNow() ? { label: zenOn() ? T('Desfazer') : T('Desfazer ({n})', { n: state.undoLeft }), aria: T('Desfazer última jogada ({n})', { n: state.undoLeft }), fn: undo } : null,
+        { label: T('Compartilhar'), aria: T('Compartilhar resultado'), fn: function () { shareResult(); } },
+        { label: T('Início'), aria: T('Tela inicial'), cls: 'ghost-dark', fn: goHome }
       ]
     });
     announce(T('Fim de partida. {n} pontos.', { n: score }) + (record ? ' ' + (isDaily ? T('Melhor resultado de hoje!') : T('Novo recorde!')) : ''));
@@ -2910,6 +2983,8 @@
     var stack = el('div', 'stack');
     (o.buttons || []).filter(Boolean).forEach(function (b) {
       var bt = el('button', 'btn ' + (b.cls || ''), b.label);
+      if (b.sub) bt.appendChild(el('small', 'btn-sub', b.sub)); // impeccable (27/11): texto principal curto + detalhe pequeno
+      if (b.aria) bt.setAttribute('aria-label', b.aria); // impeccable (27/11): texto principal curto + detalhe pequeno
       bt.addEventListener('click', function () { Sound.tap(); b.fn(); });
       stack.appendChild(bt);
     });
@@ -2991,6 +3066,12 @@
         det.addEventListener('toggle', function () { if (det.open) Sound.uiOpen(); });
       }
     }
+    (function () { // 27/11 (dono: "tem que ficar rolando"): medalha e XP lado a lado, para o cartão de fim caber na tela
+      var oc2 = $('#over-card'), md = oc2.querySelector(':scope > .medal-row'), xb = oc2.querySelector(':scope > .xp-box');
+      if (md && xb) { var pr = el('div', 'over-prog'); oc2.insertBefore(pr, md); pr.appendChild(md); pr.appendChild(xb); }
+      var h2 = oc2.querySelector(':scope > h2'), bd = oc2.querySelector(':scope > .badge'); // adesivo "Quase!" na mesma linha do título
+      if (h2 && bd) { var hd = el('div', 'over-head'); oc2.insertBefore(hd, h2); hd.appendChild(h2); hd.appendChild(bd); }
+    })();
     $('#over-card').classList.toggle('record', !!o.record); // moldura iluminada no recorde
     var big = $('#over-card .final-score');
     // v1.30 (chave juice): no recorde, a contagem é mais longa, faz "tique-tique" subindo e explode no momento em que passa o recorde anterior
@@ -3024,6 +3105,7 @@
     if (o.badge && !drum && !o.near) Sound.record();
     closeOverlay('#ov-settings'); closeOverlay('#ov-pause'); // v1.16 (QA): fim de jogo nunca abre por cima de outra janela
     openOverlay('#ov-over');
+    autoFit($('#over-card'), 3); later(function () { autoFit($('#over-card'), 3); }, 1600); // 27/11: encaixa no celular de quem joga
     setTimeout(function () { var b = $('#over-card .btn'); if (b) b.focus({ preventScroll: true }); }, 60);
   }
   function showDialog(o) {
@@ -3326,10 +3408,10 @@
   /* v1.30 (chave juice): selo NOVO nos modos que a pessoa ainda não abriu — some no primeiro toque */
   function newTags() {
     if (!FLAGS.juice) return;
-    var seen = store.get('gb.seenNew', {}) || {}, ev = eventNow();
+    var seen = store.get('gb.seenNew', {}) || {}, ev = eventNow(), shown = 0; // impeccable (27/11): um selo NOVO por vez (3 juntos viravam poluição)
     [['#btn-ranked', 'ranked', !!FLAGS.ranked], ['#btn-friends', 'friends', !!FLAGS.ranked], ['#btn-events', 'ev-' + (ev ? ev.id : ''), !!ev], ['#btn-zen', 'zen-novo', !!FLAGS.zenNew]].forEach(function (it) {
       var b = $(it[0]); if (!b) return;
-      var tag = b.querySelector('.new-badge'), want = it[2] && !seen[it[1]]; // (o botão da Ranqueada aparece um instante depois; o selo já fica pronto nele)
+      var tag = b.querySelector('.new-badge'), want = it[2] && !seen[it[1]] && !shown; if (want) shown = 1; // (o botão da Ranqueada aparece um instante depois; o selo já fica pronto nele)
       if (want && !tag) {
         tag = el('em', 'tile-badge new-badge', T('NOVO')); tag.setAttribute('aria-hidden', 'true'); b.appendChild(tag);
         b.addEventListener('click', function once() { var sn = store.get('gb.seenNew', {}) || {}; sn[it[1]] = 1; store.set('gb.seenNew', sn); var t2 = b.querySelector('.new-badge'); if (t2) t2.remove(); b.removeEventListener('click', once); });
@@ -3339,6 +3421,8 @@
   function show(name) {
     if (name !== 'game') { Sound.setHeat(0); if (typeof heartbeat === 'function') heartbeat(false); } // v1.30: fora do jogo a trilha volta ao normal e o batimento para
     Object.keys(screens).forEach(function (k) { screens[k].classList.toggle('active', k === name); });
+    document.body.classList.toggle('on-home', name === 'home'); // impeccable (27/11): avisos da tela inicial sabem onde ficar
+    if (name === 'home') requestAnimationFrame(fitScreens); // 27/11: a tela inicial se encaixa no celular de quem joga
     var evl = eventNow() && (name !== 'game' || evGame()); $('#event-layer').hidden = !evl || settings.anim === 'off'; document.body.classList.toggle('ev-terror', !!evl && evTheme() === 'terror'); document.body.classList.toggle('ev-natal', !!evl && evTheme() === 'natal'); if (evl) eventLayer(evTheme()); // v1.24: lua e morcegos
     if (name !== 'home' && $('#news-bar')) $('#news-bar').hidden = true; // v1.24: barra de novidades só na tela inicial
     ambLayer(!evl);

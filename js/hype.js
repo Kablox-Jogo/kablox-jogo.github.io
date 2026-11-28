@@ -17,7 +17,7 @@
   var SPECIAL = {
     unstoppable: { k: 'Imparável!', v: 'imparavel', t: 4 },  // combo 7+
     legendary: { k: 'Lendário!', v: 'lendario', t: 4 },      // combo 10+
-    clear: { k: 'Limpeza perfeita!', v: 'limpeza_perfeita', t: 4 },
+    clear: { k: 'AMAZING!', v: 'limpeza_perfeita', t: 4 },     // 27/11 (dono): "bota amazing, é maneiro" — embaixo vai "Limpeza perfeita!" com os pontos
     record: { k: 'Novo recorde!', v: 'novo_recorde', t: 4 },
     smooth: { k: 'Suave!', v: 'suave', t: 1 },               // 3 jogadas seguidas limpando
     fever: { k: 'Febre!', v: 'febre', t: 4 },                // v1.30: Modo Febre (chave febre)
